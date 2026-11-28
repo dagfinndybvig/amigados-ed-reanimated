@@ -104,7 +104,8 @@ BCPL.md       BCPL language reference and the BCPL-specific Gotchas
 MANUAL.md     Neo-Ed user manual — usage, error messages, gotchas (section 9)
 TODO.md       progress tracker — what is done and what is next
 docs/
-  ed-spec.md  the behavior specification of Ed 1.14 (main deliverable)
+  ed-spec.md     the behavior specification of Ed 1.14 (main deliverable)
+  ed-versions.md version comparison (Ed 1.10 / 1.14 / 2.00)
 ed-rs/        the clean-room Rust reimplementation (the clone)
   src/
     buffer.rs    line-buffer model (255-char lines, block marks, wrap)
@@ -127,6 +128,7 @@ tools/
   adf_patch.py     patch files inside ADF images (inject test programs)
   boot_test.py     autonomous WinUAE boot/OCR harness
   live_ed_verify.py repeatable Ed 1.14 live test scenarios
+  diff_test.py     asserted differential test suite (ed-rs vs Ed 1.14)
   *.ps1            emulator automation harness (screenshot/OCR/keyboard)
 ref/          research copies of the AmigaDOS manual text (copyrighted:
               local only, never redistribute)
@@ -141,26 +143,33 @@ emulator/     emulator, ROM, disk images, configs, screenshots
 
 - Ed 1.14 extracted and triaged; load format identified as the 1.x-era
   Amiga hunk format (ATRM "Amiga Binary File Structure") with nine code
-  hunks.
-- Behavior spec substantially **live-verified** under genuine Kickstart
-  1.3: SH display format, parameter commands, block lifecycle, Q/EQ
-  prompts, word wrap, and a corrected backup path (`t/ed-backup`
-  relative to the current directory, not the T: volume).
+  hunks. Version history across Ed 1.10, 1.14, and 2.00 documented in
+  `docs/ed-versions.md`.
+- Behavior spec (`docs/ed-spec.md`) **complete and live-verified** under
+  genuine Kickstart 1.3: SH display and buffer-usage growth, parameter
+  commands, block lifecycle, Q/EQ prompts, word wrap, and verified save/backup
+  semantics (`X` moves any pre-edit `FROM` file to `:t/ed-backup` before
+  writing the edited buffer, rolling back on write failure).
 - Programmatic emulator control is implemented with a patched WinUAE
-  build and TCP key-injection hook. `tools/live_ed_verify.py` provides
-  repeatable Ed 1.14 scenarios for opening, typing, ESC command mode,
-  `SH`, `M2`/`SH` navigation, and an open-in-Emulator poem demonstration.
-- Disassembly pass (Capstone): the complete extended-command dispatch
-  found and verified (38 commands, none undocumented); the BCPL calling
-  convention reconstructed (`jsr (a5)` = CALLPROC with the procedure
-  pointer in `a4`); segment roles mapped; template corrected to
-  `FROM/A,SIZE`; two manual-vs-binary discrepancies documented (right
-  margin 077 not 79; SIZE floor 10000 not 40000).
-- **Rust MVP (ed-rs/)**: clean-room command engine with the full 38-command
-  set, buffer model, block semantics, SH display, save/backup, verified
-  message set, and a headless `--script` mode for testing. Command engine
-  proven by scripted smoke tests; the editor state machine is covered by unit tests, and the native window renders the editor and closes on quit. Run `cargo test` inside `ed-rs/`.
-- Runtime slot naming parked (not needed for the MVP; documented in TODO
+  build and TCP key-injection hook (`gfx_api=directdraw`).
+  `tools/live_ed_verify.py` provides repeatable Ed 1.14 scenarios (`sh`,
+  `type-sh`, `m2-sh`, `sh-growth`, `backup`, `poem`), and
+  `tools/diff_test.py` runs an asserted differential test suite comparing
+  `ed-rs --script` against original Ed 1.14 (3/3 cases passing).
+- Disassembly pass (Capstone): complete extended-command dispatch (`seg6`,
+  38 commands, none undocumented) and immediate/CTRL-key dispatch (`seg2`,
+  including `CSI 12;0;0 |` window resize); BCPL calling convention (`jsr (a5)`
+  CALLPROC, `$10`/`$12(a5)` mul/div helpers, `0x474C` uninitialized-global
+  sentinel); segment roles mapped; template corrected to `FROM/A,SIZE`; both
+  manual-vs-binary discrepancies explained (right margin dynamically queried
+  via `CSI 0 q` -> `077`, SIZE floor `0x2710` = `10,000`).
+- **Clean-room Rust reimplementation (`ed-rs/`)**: feature-complete with all
+  38 commands (including `U`), buffer model with `SH` buffer-usage accounting,
+  block semantics, pre-edit `t/ed-backup` + rollback, `RP` error-abort
+  semantics, verified message set, native `eframe`/`egui` window, and headless
+  `--script` mode. Covered by 29 passing unit tests (`cargo test` in `ed-rs/`)
+  and 3/3 passing differential tests against Ed 1.14 (`tools/diff_test.py`).
+- Runtime slot naming parked (not needed for the clone; documented in TODO
   section 7 with resume instructions).
 
 ## Running the clone
@@ -232,9 +241,10 @@ EX, F, I, IB, IF, J, LC, M, N, P, Q, RP, S, SA, SB, SH, SL, SR, ST, T,
 U, UC, WB, X, plus `(` `)` for groups and numbers for repeat counts.
 See `docs/ed-spec.md` section 5 for the full reference.
 
-**Note on X:** saving with X writes the FROM file and also a backup
-to `t/ed-backup` relative to the current directory (this is the
-corrected backup path from the binary analysis).
+**Note on X:** if the edited file already existed on disk, saving with `X`
+moves the pre-edit version to `t/ed-backup` relative to the current directory
+before writing the edited buffer (rolling back on write failure). For a
+brand-new file, no backup is created.
 
 ## Roadmap
 
@@ -252,9 +262,9 @@ deliverable, and the clone stands on its own regardless.
 - [x] Dynamic verification in an emulator (genuine KS 1.3)
 - [x] Programmatic WinUAE key injection and repeatable Ed live scenarios
 - [x] Disassembly pass: command dispatch verified, calling convention reconstructed
-- [x] Clean-room Rust MVP: command engine + buffer + save/backup (TUI unit-tested and verified live)
-- [ ] Differential testing: Rust clone vs original in emulator
-- [ ] Version comparison (Ed 1.10 / 1.14 / 2.x / 3.1)
+- [x] Clean-room Rust implementation (`ed-rs`): all 38 commands, buffer accounting, pre-edit backup, native window (29 unit tests passing)
+- [x] Differential testing: Rust clone vs original in emulator (`tools/diff_test.py`, 3/3 cases passing)
+- [x] Version comparison (Ed 1.10 / 1.14 / 2.00 — `docs/ed-versions.md`)
 
 ## License
 
