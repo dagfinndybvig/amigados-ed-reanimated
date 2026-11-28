@@ -273,3 +273,8 @@ is licensed under the MIT License — see [LICENSE](LICENSE). This covers only
 material authored by this project. Ed, AmigaOS, and the manuals referenced
 remain the property of their rights holders (see [LEGAL.md](LEGAL.md));
 no Commodore/Cloanto material is included in this repository.
+
+---
+
+*Final specification completion, `ed-rs` polish, and live WinUAE differential
+verification completed with Google Gemini Neon.*
