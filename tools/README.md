@@ -21,7 +21,7 @@ testing) with synthetic input and screenshot/OCR verification.
 | `adf_read.py` | Read a file (or list a directory) out of an ADF image |
 | `boot_test.py` | Autonomous boot-test harness: launch WinUAE with a generated config, poll the emulation window with PrintWindow captures, OCR (2x upscaled) + background-color beacon sampling, kill on match/timeout. No host input — works over RDP |
 | `live_ed_verify.py` | Build a purpose-patched ADF and run repeatable original-Ed live scenarios (`sh`, `type-sh`, `m2-sh`, `sh-growth`, `backup`, `poem`) through the WinUAE TCP injector (`gfx_api=directdraw`) |
-| `diff_test.py` | Asserted differential test suite comparing `ed-rs --script` against original Ed 1.14 in a single batched WinUAE boot (`exchange-rp`, `block-ops`, `backup-preedit`); supports `--rust-only` |
+| `diff_test.py` | Byte-exact, event-driven differential test suite comparing `ed-rs --script` against original Ed 1.14 in one WinUAE boot using `filesystem2` (`OUT:` host mount, zero OCR, 4/4 cases passing); supports `--rust-only` |
 
 Run a live Ed scenario from the repository root:
 

@@ -764,13 +764,18 @@ scriptable pattern analysis; full listing at emulator/ed.asm, 6417 lines).
       25 tests pass; verified live (window height, scroll)
 - [x] Differential testing against original in emulator (2026-11-28):
       `tools/diff_test.py` runs `ed-rs --script` and original Ed 1.14
-      (single batched WinUAE boot with `gfx_api=directdraw` + TCP key
-      injection) side-by-side with asserted output comparison: 3/3 cases
-      passing (`exchange-rp`, `block-ops`, `backup-preedit` incl.
-      `t/ed-backup`). Bonus finding caught by the first diff run: in
-      original Ed 1.14, `RP (...)` terminating on `Search failed` aborts
-      the rest of the same command line (so `; X` after `RP (...)` does
-      not run; `X` must be on its own command line).
+      side-by-side in a single WinUAE boot using `filesystem2` (`OUT:`
+      host-directory mount) + event-driven `readyN`/`doneN` host-file
+      sync + TCP key injection — zero OCR, byte-for-byte assertions:
+      **4/4 cases passing** in ~63s (`exchange-rp`, `block-ops`,
+      `backup-preedit`, `case-and-repeat`, incl. `t/ed-backup`). Also
+      fixed `patch_ks1vbl.py` (off-by-2 m68k `bra.w`/`bsr.w` displacement
+      bug that previously grey-screened `filesystem2`, replaced with a
+      Capstone-verified `kaint` poller + cleaned up temporary diagnostics
+      in `filesys.cpp`/`newcpu.cpp`). Bonus finding caught by the first
+      diff run: in original Ed 1.14, `RP (...)` terminating on
+      `Search failed` aborts the rest of the same command line (`ed-rs`
+      now matches this).
 - [x] SH display: Buffer usage accounting implemented (2026-11-28) using
       the binary's integer-percentage formula (`(used * 100) / size`,
       capped at 100%), plus `X` save/backup updated to match the verified

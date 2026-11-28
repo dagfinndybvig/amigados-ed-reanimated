@@ -151,11 +151,12 @@ emulator/     emulator, ROM, disk images, configs, screenshots
   semantics (`X` moves any pre-edit `FROM` file to `:t/ed-backup` before
   writing the edited buffer, rolling back on write failure).
 - Programmatic emulator control is implemented with a patched WinUAE
-  build and TCP key-injection hook (`gfx_api=directdraw`).
-  `tools/live_ed_verify.py` provides repeatable Ed 1.14 scenarios (`sh`,
-  `type-sh`, `m2-sh`, `sh-growth`, `backup`, `poem`), and
-  `tools/diff_test.py` runs an asserted differential test suite comparing
-  `ed-rs --script` against original Ed 1.14 (3/3 cases passing).
+  build (`gfx_api=directdraw`, TCP key-injection server, and `filesystem2`
+  host-directory mounts). `tools/live_ed_verify.py` provides repeatable Ed
+  1.14 scenarios (`sh`, `type-sh`, `m2-sh`, `sh-growth`, `backup`, `poem`),
+  and `tools/diff_test.py` runs a zero-OCR, byte-exact, event-driven
+  differential test suite comparing `ed-rs --script` against original Ed
+  1.14 (4/4 cases passing in ~63s).
 - Disassembly pass (Capstone): complete extended-command dispatch (`seg6`,
   38 commands, none undocumented) and immediate/CTRL-key dispatch (`seg2`,
   including `CSI 12;0;0 |` window resize); BCPL calling convention (`jsr (a5)`
@@ -263,7 +264,7 @@ deliverable, and the clone stands on its own regardless.
 - [x] Programmatic WinUAE key injection and repeatable Ed live scenarios
 - [x] Disassembly pass: command dispatch verified, calling convention reconstructed
 - [x] Clean-room Rust implementation (`ed-rs`): all 38 commands, buffer accounting, pre-edit backup, native window (29 unit tests passing)
-- [x] Differential testing: Rust clone vs original in emulator (`tools/diff_test.py`, 3/3 cases passing)
+- [x] Differential testing: Rust clone vs original in emulator (`tools/diff_test.py`, 4/4 byte-exact cases passing)
 - [x] Version comparison (Ed 1.10 / 1.14 / 2.00 — `docs/ed-versions.md`)
 
 ## License

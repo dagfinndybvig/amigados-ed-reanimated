@@ -116,5 +116,18 @@ The `poem` scenario opens `RAM:poem.txt`, injects the six-line poem,
 and leaves WinUAE running after the harness completes.
 
 Known capture quirk: PrintWindow shots of the beta build sometimes come
-out as blended frames (odd mode colors); OCR of a blended frame can lag
-one screen behind. Live observation confirms typing is correct.
+out as blended frames (odd mode colors); setting `gfx_api=directdraw` avoids
+blank D3D swapchain frames.
+
+## Host-directory (`filesystem2`) & byte-exact differential testing
+
+`patch_ks1vbl.py` (v3, Capstone-verified) installs a `kaint` (`0x0944`)
+trampoline appended to `filesys_bootrom.cpp` with exact `instr + 2` m68k
+branch displacements (fixing an earlier off-by-2 displacement bug that caused
+`filesystem2` mounts to grey-screen) and stops polling once `console.device`
+is hooked (`console_emulation && !beginio`).
+
+With `filesystem2=rw,DH0:OUT:<host_dir>,-128`, `tools/diff_test.py` now runs
+event-driven (`readyN`/`doneN` host marker files), zero-OCR, byte-for-byte
+differential tests comparing `ed-rs --script` against original Ed 1.14
+(`4/4` cases passing in ~63s).
