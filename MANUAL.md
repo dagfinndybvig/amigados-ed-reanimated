@@ -149,10 +149,11 @@ The window shows 20 lines of text between the title bar and the status line. The
 | CTRL-C | Force quit (terminal-level) |
 | Close button | Save and exit (asks to save if you have unsaved edits) |
 
-`X` is the normal way to leave. It writes your text to the file you
-named when you started, then also writes a backup copy to
-`t/ed-backup` in the current directory. The backup persists until the
-next time you exit, at which point it's overwritten.
+`X` is the normal way to leave. If the file already existed on disk,
+it moves the pre-edit version to `t/ed-backup` in the current
+directory, then writes your edited text to the file you named when you
+started. The backup persists until the next time you exit an existing
+file, at which point it's replaced.
 
 `Q` discards your changes. If you've edited anything since loading,
 you'll see:
@@ -408,9 +409,11 @@ and BE (Block End).
 
 `SA` followed by `Q` is equivalent to `X`.
 
-`X` writes the buffer to your FROM file, then writes the same buffer
-to `t/ed-backup` in the current directory. The backup file persists
-until the next time you exit.
+`X` moves any pre-edit version of your FROM file to `t/ed-backup` in
+the current directory, then writes the edited buffer to your FROM
+file (rolling back if the write fails). For a brand-new file, no
+backup is created. The backup file persists until the next time you
+exit an existing file.
 
 ### 4.8 Status display
 
@@ -567,11 +570,9 @@ modern host.
    `DB` then `IB` fails with "No block marked"; `IB` then `DB` works.
 10. **A saved file always ends with a linefeed**, even if the file
     you loaded did not.
-11. **Buffer usage reads 000%** — the size accounting is not
-    implemented yet; the other SH fields are accurate.
-12. **Messages persist on the status line** until your next command.
+11. **Messages persist on the status line** until your next command.
     A stale "search failed" from minutes ago is normal.
-13. **`U` undoes only the current line, only until you leave it.**
+12. **`U` undoes only the current line, only until you leave it.**
     Ed keeps a copy of the line you are on; the moment the cursor
     leaves the line (or the line is deleted, split, or joined), the
     changes are committed and `U` restores nothing. `U` never

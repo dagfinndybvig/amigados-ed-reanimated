@@ -125,6 +125,8 @@ tools/
   make_inject.py   CIA-based keyboard injector builder (input probe)
   make_inject2.py  input.device IND_WRITE keyboard injector builder
   adf_patch.py     patch files inside ADF images (inject test programs)
+  boot_test.py     autonomous WinUAE boot/OCR harness
+  live_ed_verify.py repeatable Ed 1.14 live test scenarios
   *.ps1            emulator automation harness (screenshot/OCR/keyboard)
 ref/          research copies of the AmigaDOS manual text (copyrighted:
               local only, never redistribute)
@@ -144,6 +146,10 @@ emulator/     emulator, ROM, disk images, configs, screenshots
   1.3: SH display format, parameter commands, block lifecycle, Q/EQ
   prompts, word wrap, and a corrected backup path (`t/ed-backup`
   relative to the current directory, not the T: volume).
+- Programmatic emulator control is implemented with a patched WinUAE
+  build and TCP key-injection hook. `tools/live_ed_verify.py` provides
+  repeatable Ed 1.14 scenarios for opening, typing, ESC command mode,
+  `SH`, `M2`/`SH` navigation, and an open-in-Emulator poem demonstration.
 - Disassembly pass (Capstone): the complete extended-command dispatch
   found and verified (38 commands, none undocumented); the BCPL calling
   convention reconstructed (`jsr (a5)` = CALLPROC with the procedure
@@ -244,6 +250,7 @@ deliverable, and the clone stands on its own regardless.
 - [x] Binary extraction and triage
 - [x] Behavior spec draft
 - [x] Dynamic verification in an emulator (genuine KS 1.3)
+- [x] Programmatic WinUAE key injection and repeatable Ed live scenarios
 - [x] Disassembly pass: command dispatch verified, calling convention reconstructed
 - [x] Clean-room Rust MVP: command engine + buffer + save/backup (TUI unit-tested and verified live)
 - [ ] Differential testing: Rust clone vs original in emulator

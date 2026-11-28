@@ -83,7 +83,8 @@ impl Buffer {
 
     pub fn from_text(text: &str) -> Self {
         let mut b = Buffer::new();
-        b.lines = text.split('\n').map(|l| l.to_string()).collect();
+        let trimmed = text.strip_suffix('\n').unwrap_or(text);
+        b.lines = trimmed.split('\n').map(|l| l.to_string()).collect();
         if b.lines.is_empty() {
             b.lines.push(String::new());
         }
@@ -105,6 +106,16 @@ impl Buffer {
 
     pub fn line_count(&self) -> usize {
         self.lines.len()
+    }
+
+    /// Total byte size of the buffer contents (each line plus its newline,
+    /// or 0 for a single empty line).
+    pub fn byte_len(&self) -> usize {
+        if self.lines.len() == 1 && self.lines[0].is_empty() {
+            0
+        } else {
+            self.lines.iter().map(|l| l.len() + 1).sum()
+        }
     }
 
     /// Any edit to the text invalidates the block marks (except IB).
@@ -327,5 +338,16 @@ mod tests {
         // M2 via the editor: cursor.line = n - 1
         b.cursor.line = 2 - 1;
         assert_eq!(b.lines[b.cursor.line], "bbb");
+    }
+
+    #[test]
+    fn from_text_roundtrips_trailing_newline() {
+        let b = Buffer::from_text("alpha\nbeta\n");
+        assert_eq!(b.lines, vec!["alpha", "beta"]);
+        assert_eq!(b.to_text(), "alpha\nbeta\n");
+
+        let b_no_nl = Buffer::from_text("alpha\nbeta");
+        assert_eq!(b_no_nl.lines, vec!["alpha", "beta"]);
+        assert_eq!(b_no_nl.to_text(), "alpha\nbeta\n");
     }
 }

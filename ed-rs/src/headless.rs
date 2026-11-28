@@ -54,20 +54,11 @@ pub enum ScriptOutcome {
     Quit,
 }
 
-/// X semantics (spec section 6, corrected): write the buffer to the
-/// FROM file first, then write the buffer to t/ed-backup relative to
-/// the current directory.
+/// X semantics (spec section 6): preserve any pre-edit FROM file in
+/// `t/ed-backup` (relative to the current directory), then write the
+/// edited buffer to FROM.
 pub fn save_files(ed: &Editor) {
-    let text = ed.buffer.to_text();
-    match std::fs::write(&ed.from_file, &text) {
-        Ok(()) => println!("Writing to file"),
-        Err(_) => println!("Unable to open file"),
-    }
-    let backup = std::path::Path::new("t").join("ed-backup");
-    if let Some(parent) = backup.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    match std::fs::write(&backup, &text) {
+    match crate::screen::save_files(ed) {
         Ok(()) => println!("Writing to file"),
         Err(_) => println!("Unable to open file"),
     }

@@ -65,12 +65,16 @@ garbled `PBOM/A`, which is `FROM/A`.
 - Files containing binary are rejected: "File contains binary" **[BIN][DOC]**.
 - Writing always terminates the file with a linefeed even if the original
   had none **[DOC]**.
-- Right margin default is **077** per the SH display **[LIVE]** — the 1987
-  manual states 79 **[DOC]**; the SH readback is the program's own state
-  display and is treated as authoritative pending disassembly confirmation.
-  Word wrap while typing at the end of a line is confirmed live (with
-  `SR 20` set, typed text wrapped into successive lines) **[LIVE]**. `EX`
-  disables the right margin for the current line.
+- Right margin default is **077** per the SH display **[LIVE][BIN, code]** —
+  the 1987 manual states 79 **[DOC]**. Disassembly (`seg4+0x04b2..0x04c2`,
+  `seg8+0x01d4..0x033a`) shows there is no hardcoded `77` or `79` constant:
+  Ed dynamically queries the console window width via Amiga `CSI 0 q` and
+  stores `width - 1` (0-based) in `$374(a2)`, which `SH` displays as `width`.
+  Inside `RAW:0/0/639/199/Ed 1.14` with Topaz 8px font and Intuition borders,
+  the console reports 77 columns (`077`). Word wrap while typing at the end
+  of a line is confirmed live (with `SR 20` set, typed text wrapped into
+  successive lines) **[LIVE]**. `EX` disables the right margin for the
+  current line.
 - Insert-only editing (no overwrite mode) **[DOC]**.
 
 ## 4. Immediate commands (special keys)
@@ -96,6 +100,16 @@ garbled `PBOM/A`, which is `FROM/A`.
 | CTRL-G | Repeat the last extended command line |
 | ESC / CTRL-[ | Enter extended command mode |
 | Arrows | Move cursor one position, scrolling as needed |
+
+Confirmed in `seg2+0x021a..0x02cc` **[BIN, code]**: exact dispatch set is
+`0x01` (CTRL-A), `0x02` (CTRL-B), `0x04` (CTRL-D, 12 lines), `0x05` (CTRL-E),
+`0x06` (CTRL-F), `0x07` (CTRL-G), `0x08` (BS/CTRL-H), `0x09` (TAB/CTRL-I),
+`0x0D` (RETURN/CTRL-M), `0x0F` (CTRL-O), `0x12` (CTRL-R), `0x14` (CTRL-T),
+`0x15` (CTRL-U, 12 lines), `0x16` (CTRL-V), `0x19` (CTRL-Y), `0x1B` (ESC),
+`0x1D` (CTRL-]), `0x7F` (DEL), and `0x9B` (CSI: `A`/`B`/`C`/`D` arrow keys,
+plus `CSI 12;0;0 |` Amiga window-resize event handled at `seg2+0x02dc`/
+`0x036c`). Printable characters (`0x20..0x7E` and `0xA0..0xFF`) are inserted;
+all other control bytes invoke the bell/error path.
 
 ## 5. Extended command mode
 
@@ -202,9 +216,11 @@ Located in segment 6 at 0x07D6–0x0988 **[BIN, code]**
   from the command line.
 - All non-matching values fall through to a common path (0x25E),
   the "Unknown command" branch.
-- The immediate (CTRL-key) command dispatch sits in segment 8
-  (letters loaded via `moveq`, calling globvec entry 28 through
-  `jsr (a5)`); full key mapping still to be tabulated **[VERIFY]**.
+- The immediate (CTRL-key) command dispatch sits in segment 2 at
+  `seg2+0x021a..0x02cc` **[BIN, code]** (an earlier note misidentified
+  segment 8 as the key dispatcher; segment 8 is the Amiga console/CSI output
+  driver and `CSI 0 q` window-size query). Complete key map is tabulated in
+  section 4.
 
 ### 5.5 Runtime interface (BCPL globvec) — code analysis
 
@@ -223,10 +239,11 @@ Shell with a C-style `jsr -30(a6)` crashed (Software Failure), while
 1.3 binaries visibly use the a4/a5 convention above.
 
 **Segment 0 is the globvec initialization** **[BIN, code]**: a fill loop
-writes `0x474C0003, 0x474C0005, ...` ("GL" magic + sequential glue
-index) into the allocated vector — the standard AmigaDOS BCPL glue
-mechanism, where dos.library resolves each "GL" reference to the actual
-function on first use.
+(`seg0+0x006e..0x007a`) writes `0x474C0003, 0x474C0005, ...` ("GL" + odd
+index) into the allocated vector as the standard TRIPOS/BCPL uninitialized-
+global sentinel (jumping to an unassigned global triggers a 68000 odd-address
+exception whose PC encodes the global number), then calls `globin` (`$70(a2)`)
+on each loaded segment's trailer to populate the real procedure pointers.
 
 **Call census** **[BIN, code]**: 545 `jsr (a5)` sites across all nine
 segments. Note: an earlier reading of the d0 immediates ("19 distinct
@@ -249,35 +266,46 @@ boot disk; Ed 1.14 runs and shows "Creating new file" **[LIVE]**).
 Current route: a hand-assembled dump tool (`tools/make_gvdump.py`,
 1.x ATRM load-file format) injected into the boot disk, writing
 `DosLibrary.dl_GV` to `DF0:gv.dump` for host-side extraction. Negative
-finding **[BIN]**: the byte pair `0x474C` appears nowhere in the ROM, so
-the GL-style references written by Ed's seg0 are not resolved by a
-ROM-side magic compare — the resolver lives elsewhere, or the
-`0x474Cxxxx` values must be re-read under the corrected convention
-**[VERIFY]**.
+finding **[BIN, code]**: the byte pair `0x474C` appears nowhere in the ROM
+because `0x474Cxxxx` is not a ROM-resolved magic — it is the uninitialized-
+global odd-address sentinel written by `seg0` before `globin` fills the
+vector (see above).
 
 **Segment roles** **[BIN, code]**: seg0 = globvec initialization; seg1 =
 line-buffer engine (word-pointer-indexed line array accessed via `a0`,
 buffer state in globals $260–$2C8: base, line count, capacity, gap
 pointers; insert/delete/shift loops match the documented line editing
-behavior); seg4 = startup/CLI (ReadArgs, size validation, window open);
-seg6 = extended-command dispatch and handlers; seg7 = file I/O and the
-SH display; seg8 = immediate/CTRL-key handling. Two direct helper call
-offsets also exist — `jsr $10(a5)` (4 sites) and `jsr $12(a5)` (9
-sites) — small runtime helpers (likely pointer/string utilities), exact
-semantics pending the debugger pass **[VERIFY]**.
+behavior); seg2 = immediate/CTRL-key dispatch, printable input, and
+`CSI 12;0;0 |` window-resize handler; seg4 = startup/CLI (ReadArgs, size
+validation, window open, initial `CSI 0 q` dimension query); seg6 =
+extended-command dispatch and handlers; seg7 = file I/O and the SH display;
+seg8 = Amiga console/CSI output driver (`0x9B` sequences) and `CSI 0 q`
+window-size query. Two direct runtime helper offsets exist — `jsr $10(a5)`
+(5 sites) = 32-bit multiply (`d1 = d1 * d2`, used in decimal parsing and
+`used * 100` in `SH`) and `jsr $12(a5)` (13 sites) = 32-bit divide/remainder
+(`d1 = d1 / d2`, `d2 = d1 % d2`, used in byte-to-word `/ 4`, tab modulo,
+decimal formatting, and `SH` buffer-usage percentage) **[BIN, code]**.
 
 ## 6. Files and saving
 
-- `X` performs two writes, in order **[LIVE]**:
-  1. the buffer to the FROM file (observed: the FROM file exists on disk
-     after a failed step 2);
-  2. the buffer to the backup file.
-- **Backup path correction** **[LIVE]**: the backup is written to
-  `t/ed-backup` *relative to the current directory* — the binary string
-  `:t/ed-backup` uses AmigaDOS leading-colon current-directory syntax, not
-  the `T:` volume (an earlier draft of this spec misread the 1987 manual's
-  ":T/ED-BACKUP" as a volume reference; the leading colon makes it a
-  relative path, which is why the Workbench disks carry a `t` drawer).
+- `X` save and backup sequence **[BIN, code (`seg6+0x073c..0x07d2`)][LIVE 2026-11-28]**:
+  1. deletes any previous `:t/ed-backup`;
+  2. renames the pre-edit `FROM` file to `:t/ed-backup` (so `:t/ed-backup`
+     preserves the **previous** version of an existing file; for a brand-new
+     file, the rename fails harmlessly and no backup is created);
+  3. writes the edited buffer to `FROM`;
+  4. if writing `FROM` fails, deletes any partial `FROM` and renames
+     `:t/ed-backup` back to `FROM` to roll back.
+  *(Earlier live runs on 2026-10-11/13 saved `RAM:test` from a write-protected
+  `DF0:` cwd, where the rename to `:t/ed-backup` hit the write-protected volume
+  and was cancelled while the write to `RAM:test` still succeeded; live run
+  `tools/live_ed_verify.py backup` on 2026-11-28 confirmed both cases: a
+  brand-new file creates no backup, while editing an existing `RAM:bktest.txt`
+  leaves the edited text in `RAM:bktest.txt` and the pre-edit text in
+  `RAM:t/ed-backup`.)*
+- **Backup path** **[BIN][LIVE]**: `:t/ed-backup` uses AmigaDOS
+  leading-colon root-of-current-volume syntax (not the `T:` volume;
+  Workbench disks carry a `t` drawer at the volume root).
 - If the backup write hits a write-protected volume, AmigaDOS raises the
   system requester ("Volume ... is write protected. Retry/Cancel");
   choosing Cancel leaves the FROM file saved (step 1 already completed) and
@@ -311,7 +339,12 @@ to return ("Type any character to continue" **[BIN]**). Observed format
   padding bug noted in section 8).
 - Values are zero-padded three-digit numbers: tab distance default `003`,
   left margin default `001`, right margin default `077`, buffer usage
-  `000%`.
+  `000%` — computed in `seg7+0x10dc..0x1108` as
+  `((used_end - buf_start) * 100) / (buf_end - buf_start)` (integer division,
+  word-pointer units) **[BIN, code]**. Confirmed live on 2026-11-28
+  (`tools/live_ed_verify.py sh-growth`): opening `s/StartupII` with `SIZE 10000`
+  and inserting 20 lines of 40 characters displayed `Buffer usage 021%`
+  **[LIVE]**.
 - `Block start`/`Block end` show the *text* of the marked first/last line
   (truncated to fit), or `Unset` when no block is defined.
 - All fields read back correctly after parameter changes: `ST 8` → `008`,
@@ -392,17 +425,11 @@ error, a second tab-expansion message, and seg7 work.
 
 ## 11. Open items / next steps
 
-1. Disassembly pass (Ghidra or IRA) to: confirm the extended-command
-   letter table, locate the "search failed" string, and pin down the
-   default right-margin constant (077 vs the manual's 79).
-2. Pinpoint why Ed 1.14 fails under Kickstart 3.1's BCPL compat layer.
-3. Remaining live tests: `M n` navigation, repeat counts (`4 E /a/b/`),
-   command groups and `RP`, `UC`/`LC` case handling, `U` undo, `IF`/`WB`
-   file operations, tab-distance behavior, buffer-usage display growth,
-   and the positive path of the `t/ed-backup` write (in a writable
-   current directory).
-4. Diff against Ed 1.10 (WB 1.2) and Ed 2.x/3.1 binaries for the version
-   history section.
+1. Pinpoint why Ed 1.14 fails under Kickstart 3.1's BCPL compat layer.
+2. Build an asserted differential test suite comparing `ed-rs --script`
+   against original Ed 1.14 via `tools/live_ed_verify.py` (which now
+   provides repeatable `directdraw` capture + TCP injection for `sh`,
+   `type-sh`, `m2-sh`, `sh-growth`, `backup`, and `poem`).
 
 ## 12. Sources
 

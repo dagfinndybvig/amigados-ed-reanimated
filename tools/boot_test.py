@@ -51,6 +51,34 @@ def capture(png):
     return "CAPTURED" in p.stdout
 
 
+# PrintWindow against the beta build's D3D swapchain intermittently returns
+# black/blended frames; burst-capture and keep the first clean one.
+BAD_COLORS = {"0a000a", "000000", "00cc00", "cc99bb", "cc33aa",
+              "cccc33", "ff0000", "008811"}
+
+
+def capture_good(png, tries=4):
+    import shutil
+    last_out = ""
+    for k in range(tries):
+        p = png if k == 0 else png.replace(".png", "-b%d.png" % k)
+        if capture(p):
+            col, _ = bg_color(p)
+            if to_hex(col) not in BAD_COLORS:
+                if k > 0:
+                    shutil.copyfile(p, png)
+                return True
+        else:
+            last_out = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                 CAPTURE, "-OutPng", p],
+                capture_output=True, text=True, timeout=60).stdout.strip()
+        time.sleep(0.4)
+    if last_out:
+        print("capture diag: %s" % last_out)
+    return False
+
+
 def ocr(png):
     # upscale 2x first: the 8x8 Amiga font OCRs much more reliably
     scaled = os.path.join(SCRATCH, "shots", "_scaled.png")
@@ -155,6 +183,10 @@ def main():
                          "'SECONDS:TEXT' delays injection SECONDS after launch, bare TEXT "
                          "defaults to 15s; literal \\n becomes Enter. Repeatable.")
     ap.add_argument("--inject-port", type=int, default=7765)
+    ap.add_argument("--exe-arg", action="append", default=[],
+                    help="extra command-line argument for the emulator (repeatable)")
+    ap.add_argument("--keep-running", action="store_true",
+                    help="leave WinUAE running after polling instead of killing it")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -164,7 +196,7 @@ def main():
     shots = os.path.join(SCRATCH, "shots")
     os.makedirs(shots, exist_ok=True)
 
-    proc = subprocess.Popen([args.exe or WINUAE, "-f", cfg])
+    proc = subprocess.Popen([args.exe or WINUAE, "-f", cfg] + args.exe_arg)
     print("launched pid=%d cfg=%s" % (proc.pid, cfg))
 
     inject_schedule = []
@@ -192,7 +224,7 @@ def main():
             while inject_schedule and inject_schedule[0][0] <= time.time():
                 inject_keys(args.inject_port, inject_schedule.pop(0)[1])
             png = os.path.join(shots, "%s-%02d.png" % (args.tag, i))
-            if not capture(png):
+            if not capture_good(png):
                 print("poll %d: no window yet" % i)
                 i += 1
                 continue
@@ -218,9 +250,10 @@ def main():
         if last_png and os.path.exists(last_png):
             keep = os.path.join(shots, "%s-final.png" % args.tag)
             shutil.copyfile(last_png, keep)
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                       capture_output=True)
-        time.sleep(2)
+        if not args.keep_running:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True)
+            time.sleep(2)
 
     print("---")
     print("shots: %d, wait_for hit: %s" % (i, hit))

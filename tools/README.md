@@ -20,6 +20,25 @@ testing) with synthetic input and screenshot/OCR verification.
 | `make_odo2.py` | Build the OpenDevice+CloseDevice isolation test (corrected layout) |
 | `adf_read.py` | Read a file (or list a directory) out of an ADF image |
 | `boot_test.py` | Autonomous boot-test harness: launch WinUAE with a generated config, poll the emulation window with PrintWindow captures, OCR (2x upscaled) + background-color beacon sampling, kill on match/timeout. No host input — works over RDP |
+| `live_ed_verify.py` | Build a purpose-patched ADF and run repeatable original-Ed live scenarios (`sh`, `type-sh`, `m2-sh`, `sh-growth`, `backup`, `poem`) through the WinUAE TCP injector (`gfx_api=directdraw`) |
+| `diff_test.py` | Asserted differential test suite comparing `ed-rs --script` against original Ed 1.14 in a single batched WinUAE boot (`exchange-rp`, `block-ops`, `backup-preedit`); supports `--rust-only` |
+
+Run a live Ed scenario from the repository root:
+
+```powershell
+python tools/live_ed_verify.py sh
+python tools/live_ed_verify.py type-sh
+python tools/live_ed_verify.py m2-sh
+python tools/live_ed_verify.py poem
+```
+
+The runner requires the locally built
+`emulator/winuae-inject/bin/winuae64.exe`, `emulator/scratch/edboot-clean.adf`,
+and the associated Kickstart 1.3 configuration. It writes a scenario ADF,
+startup sequence, WinUAE config, and screenshots under `emulator/scratch/`.
+The `poem` scenario types the original six-line poem into
+`RAM:poem.txt` and passes `--keep-running`, leaving WinUAE open for
+inspection. Its timing is measured in seconds after emulator launch.
 
 ## Window automation (PowerShell)
 

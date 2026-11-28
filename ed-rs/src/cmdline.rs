@@ -218,6 +218,7 @@ pub struct ExecResult {
 pub struct Editor {
     pub buffer: Buffer,
     pub from_file: String,
+    pub buffer_size: usize,
     pub dirty: bool,
     pub tab_distance: usize,
     pub left_margin: usize,
@@ -242,6 +243,7 @@ impl Editor {
         Editor {
             buffer,
             from_file: from_file.to_string(),
+            buffer_size: 40_000,
             dirty: !existed,
             tab_distance: 3,
             left_margin: 1,
@@ -319,7 +321,14 @@ impl Editor {
                                 let mut sub = ExecResult::default();
                                 self.execute(t, &mut sub);
                                 if sub.error {
-                                    break; // RP ends on error, silently
+                                    // Original Ed 1.14 propagates the terminating
+                                    // error (e.g. "Search failed") and aborts the
+                                    // remainder of the command line.
+                                    result.error = true;
+                                    if sub.message.is_some() {
+                                        result.message = sub.message;
+                                    }
+                                    break;
                                 }
                                 if sub.quit {
                                     result.quit = true;
@@ -708,6 +717,14 @@ impl Editor {
         self.pending_exchange = None;
     }
 
+    /// Integer percentage of buffer capacity currently used (spec section 7).
+    pub fn buffer_usage_pct(&self) -> usize {
+        if self.buffer_size == 0 {
+            return 100;
+        }
+        ((self.buffer.byte_len().saturating_mul(100)) / self.buffer_size).min(100)
+    }
+
     /// SH display content (spec section 7).
     pub fn sh_text(&self) -> String {
         let b = &self.buffer;
@@ -735,7 +752,7 @@ impl Editor {
             self.right_margin,
             truncate(&bs, 30),
             truncate(&be, 30),
-            0
+            self.buffer_usage_pct()
         );
         s
     }
@@ -815,5 +832,47 @@ fn rfind_in(hay: &str, needle: &str, upto_char: usize, ci: bool) -> Option<usize
             return None;
         }
         start -= 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sh_buffer_usage_empty_and_growth() {
+        let mut ed = Editor::new("test.txt", None);
+        ed.buffer_size = 10_000;
+        assert_eq!(ed.buffer_usage_pct(), 0);
+        assert!(ed.sh_text().contains("Buffer usage  : 000%"));
+
+        // Add 25 lines of 99 chars (+1 newline each = 2,500 bytes -> 25%)
+        let chunk = "a".repeat(99);
+        ed.buffer.lines[0] = chunk.clone();
+        for _ in 1..25 {
+            ed.buffer.insert_after(&chunk);
+        }
+        assert_eq!(ed.buffer.byte_len(), 2_500);
+        assert_eq!(ed.buffer_usage_pct(), 25);
+        assert!(ed.sh_text().contains("Buffer usage  : 025%"));
+    }
+
+    #[test]
+    fn sh_buffer_usage_caps_at_100() {
+        let mut ed = Editor::new("test.txt", Some("x".repeat(200)));
+        ed.buffer_size = 100;
+        assert_eq!(ed.buffer_usage_pct(), 100);
+        assert!(ed.sh_text().contains("Buffer usage  : 100%"));
+    }
+
+    #[test]
+    fn rp_error_propagates_and_aborts_rest_of_line() {
+        let mut ed = Editor::new("test.txt", Some("ALPHA BETA\nDELTA BETA\n".to_string()));
+        let items = parse_line("RP (E /BETA/OMEGA/); X").unwrap();
+        let res = ed.run_line(&items);
+        assert_eq!(ed.buffer.lines, vec!["ALPHA OMEGA", "DELTA OMEGA"]);
+        assert!(res.error);
+        assert_eq!(res.message.as_deref(), Some("search failed"));
+        assert!(!res.quit, "X after RP must not run once RP terminates on error");
     }
 }

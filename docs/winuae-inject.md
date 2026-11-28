@@ -95,6 +95,26 @@ per entry). Verified end-to-end on `emulator/scratch/edboot-injectcli.adf`
 (edboot-fulldirect + `Echo INJECT-READY` + `Shell` appended to its
 startup-sequence): injected text appears at the 1.3 CLI prompt.
 
+## Ed live scenarios
+
+`tools/live_ed_verify.py` wraps ADF patching and `boot_test.py` for
+repeatable original-Ed runs:
+
+```powershell
+python tools/live_ed_verify.py sh
+python tools/live_ed_verify.py type-sh
+python tools/live_ed_verify.py m2-sh
+python tools/live_ed_verify.py poem
+```
+
+The scenarios patch `S:Startup-Sequence` to launch Ed 1.14, then inject
+keys through the WinUAE TCP server and retain screenshots for inspection.
+Live verification has confirmed text entry, ESC command mode, and the
+original `SH` status display. The M2 scenario also provides an automated
+navigation/run path for follow-up assertions.
+The `poem` scenario opens `RAM:poem.txt`, injects the six-line poem,
+and leaves WinUAE running after the harness completes.
+
 Known capture quirk: PrintWindow shots of the beta build sometimes come
 out as blended frames (odd mode colors); OCR of a blended frame can lag
 one screen behind. Live observation confirms typing is correct.

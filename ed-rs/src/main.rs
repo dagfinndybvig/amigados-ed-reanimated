@@ -121,6 +121,7 @@ fn main() -> ExitCode {
     };
     let existed = text.is_some();
     let mut ed = Editor::new(&from, text);
+    ed.buffer_size = size;
     ed.quiet_create = !existed;
 
     if let Some(script_src) = script {

@@ -299,7 +299,7 @@ impl eframe::App for EdApp {
 
         if self.quit {
             if self.save_on_quit {
-                screen::save_files(&self.ed);
+                let _ = screen::save_files(&self.ed);
             }
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         } else {

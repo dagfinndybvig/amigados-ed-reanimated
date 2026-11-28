@@ -279,15 +279,40 @@ fn exec_command_line(ed: &mut Editor, line: &str) -> (bool, bool) {
     }
 }
 
-/// Save the FROM file and the backup (spec section 6, corrected).
-pub fn save_files(ed: &Editor) {
-    let text = ed.buffer.to_text();
-    let _ = std::fs::write(&ed.from_file, &text);
+/// Save the FROM file with original Ed 1.14 backup semantics (spec section 6):
+/// if FROM already exists, move the pre-edit file to `t/ed-backup` (relative
+/// to the current directory) before writing the edited buffer to FROM. If
+/// writing FROM fails, restore `t/ed-backup` back to FROM.
+pub fn save_files(ed: &Editor) -> std::io::Result<()> {
+    let from = std::path::Path::new(&ed.from_file);
     let backup = std::path::Path::new("t").join("ed-backup");
-    if let Some(parent) = backup.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    let mut backed_up = false;
+
+    if from.exists() {
+        if let Some(parent) = backup.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::remove_file(&backup);
+        if std::fs::rename(from, &backup).is_ok() {
+            backed_up = true;
+        } else if std::fs::copy(from, &backup).is_ok() {
+            backed_up = true;
+        }
     }
-    let _ = std::fs::write(&backup, &text);
+
+    let text = ed.buffer.to_text();
+    match std::fs::write(from, &text) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            if backed_up {
+                let _ = std::fs::remove_file(from);
+                if std::fs::rename(&backup, from).is_err() {
+                    let _ = std::fs::copy(&backup, from);
+                }
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Process one key press against the editor state machine.

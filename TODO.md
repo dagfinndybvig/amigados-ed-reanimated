@@ -46,7 +46,9 @@ Status legend: [x] done · [ ] to do · [~] in progress · [-] optional / deferr
       screen/buffer model, block and undo semantics, save/backup,
       complete observed error-string set; claims tagged
       [BIN]/[DOC]/[VERIFY]
-- [ ] Convert remaining [VERIFY] tags to [BIN]/[DOC] (see section 6)
+- [x] Convert remaining [VERIFY] tags to [BIN]/[DOC] (2026-11-28: all
+      remaining [VERIFY] tags in docs/ed-spec.md resolved by disassembly —
+      seg2 key dispatch, seg0 0x474C sentinel, $10/$12(a5) mul/div helpers)
 
 ## 6. Verification (LIVE SESSION 2026-10-11 — mostly done)
 
@@ -85,9 +87,17 @@ runtime.
       zero-padded (ST 5 -> 005); t/ed-backup is written under the
       cwd and a write-protected cwd fails the backup AFTER the
       FROM file is saved (second live confirmation)
-- [ ] Still open from that list: buffer-usage growth readback (does
-      SH show nonzero usage with content?), positive t/ed-backup
-      content check in a writable directory
+- [x] Buffer-usage growth readback + positive t/ed-backup content check
+      DONE (2026-11-28, via `tools/live_ed_verify.py` with
+      `gfx_api=directdraw`):
+      - `sh-growth` (`s/StartupII` with `SIZE 10000` + 20 inserted 40-char
+        lines) displayed `Buffer usage 021%` live.
+      - `backup` + `seg6+0x073c..0x07d2` revealed a spec correction: `X`
+        runs `DeleteFile(":t/ed-backup")` -> `Rename(FROM, ":t/ed-backup")`
+        -> `write_buffer(FROM)` (with rollback on write failure). So
+        `:t/ed-backup` holds the **pre-edit** file (and is not created for
+        a brand-new file); confirmed live (`RAM:bktest.txt` = edited,
+        `RAM:t/ed-backup` = `ORIGINAL-CONTENT`).
 - [ ] Trace DOS packet I/O with the emulator debugger (breakpoints on
       file reads/writes during startup and save)
 
@@ -361,9 +371,20 @@ autonomous, input-free pipeline is the way forward:
     blended frames / odd mode colors; live observation confirms
     typing is correct. The in-emulator injector (make_inject3.py
     lvoprobe) stays shelved - LVO findings above stand alone.
-  - NEXT: use injection to drive the [VERIFY] items in
-    docs/ed-spec.md mechanically (boot edboot disk, inject Ed
-    commands, OCR/serial-verify results).
+  - NEXT: use `tools/live_ed_verify.py` to expand the [VERIFY] items in
+    docs/ed-spec.md mechanically, add asserted screenshot/OCR outcomes,
+    and build the Rust-vs-original differential suite.
+
+**UPDATE 2026-11-24: live Ed verification harness added.**
+  - `tools/live_ed_verify.py` builds an Ed-specific startup ADF and runs
+    named `sh`, `type-sh`, or `m2-sh` scenarios through the patched
+    WinUAE TCP injector.
+  - The named `poem` scenario injects the six-line poem into
+    `RAM:poem.txt` and uses `boot_test.py --keep-running` so WinUAE
+    remains open for visual inspection. Repeat with:
+    `python tools/live_ed_verify.py poem`.
+  - Live frames confirmed Ed 1.14 opens, text can be typed (`alpha`),
+    ESC enters command mode, and `SH` renders the original status display.
 
 **UPDATE 2026-10-15 (evening): console.device hook campaign — KS 1.3
 findings, blob/asm drift discovered, hook not yet working.**
@@ -572,6 +593,16 @@ KS 1.3 needs a custom entry path.
   8. Config reminders: ABSOLUTE .uae path (relative opens the GUI);
      kill stray winuae64.exe before relinking (LNK1104).
 
+  **UPDATE 2026-11-24: corrected patch rebuilt and boot regression passed.**
+  - `patch_ks1vbl.py` now redirects blob offset `0x8d4`, the first
+    instruction WinUAE reaches after its PMMU no-op consumes
+    `$F0F8 + $2400`.
+  - A rebuilt `emulator/winuae-inject/bin/winuae64.exe` was launched with
+    `edboot-clean.adf` through `tools/boot_test.py`.
+  - The WinUAE TCP key server received `Echo CONHOOK-V3`, and the CLI
+    screenshot/OCR showed `Echo CONHOOK-V3` followed by `CONHOOK-V3`,
+    confirming end-to-end synthetic input is working.
+
 ## 7. Disassembly pass (IN PROGRESS)
 
 Tooling: Capstone m68k via tools/disasm_ed.py (chosen over Ghidra/IRA for
@@ -599,12 +630,16 @@ scriptable pattern analysis; full listing at emulator/ed.asm, 6417 lines).
       v4 (stack args), v5 (reversed stack), v6 (register args) all crash.
       Next step if ever resumed: read the actual 1.3 dos.library LVO
       entry code from kick13.rom to settle the ABI, instead of guessing.
-- [ ] Immediate/CTRL-key dispatch (seg8): letters via moveq + globvec
-      call 28; tabulate the full key map
-- [ ] Right-margin default: SH live readback says 077; no 0x4f (79)
-      immediate anywhere in the code; locate the init (data table?) to
-      close the manual conflict
-- [ ] Annotate findings back into the spec ([BIN] tags) — partly done
+- [x] Immediate/CTRL-key dispatch (2026-11-28): actually in seg2
+      (seg2+0x021a..0x02cc), while seg8 is the console/CSI output driver
+      and `CSI 0 q` window-size query; complete key map tabulated in
+      docs/ed-spec.md §4 (18 control/special keys + CSI arrows +
+      `CSI 12;0;0 |` resize + printable 0x20..0x7E / 0xA0..0xFF)
+- [x] Right-margin default (2026-11-28): no hardcoded 77/79 constant —
+      seg4+0x04b2..0x04c2 dynamically queries console width via seg8's
+      `CSI 0 q` (`width - 1` stored in `$374(a2)`, displayed as `width`
+      in SH -> `077` inside `RAW:0/0/639/199/Ed 1.14`)
+- [x] Annotate findings back into the spec ([BIN] tags) — done (2026-11-28)
 - [-] OPTIONAL AID — BCPL compiler for idiom comparison (researched
       2026-10-11; clearly BCPL-related, hence recorded here):
       compile small test programs with a period-correct BCPL compiler to
@@ -727,10 +762,19 @@ scriptable pattern analysis; full listing at emulator/ed.asm, 6417 lines).
       ten-row screen - a deliberate readability deviation
       (MANUAL 7 item 1); CTRL-D/U scroll a 20-line window.
       25 tests pass; verified live (window height, scroll)
-- [ ] Differential testing against original in emulator (deferred
-      until MVP exists)
-- [ ] SH display: Buffer usage field always reads 000% (size
-      accounting not implemented; documented in MANUAL.md §9)
+- [x] Differential testing against original in emulator (2026-11-28):
+      `tools/diff_test.py` runs `ed-rs --script` and original Ed 1.14
+      (single batched WinUAE boot with `gfx_api=directdraw` + TCP key
+      injection) side-by-side with asserted output comparison: 3/3 cases
+      passing (`exchange-rp`, `block-ops`, `backup-preedit` incl.
+      `t/ed-backup`). Bonus finding caught by the first diff run: in
+      original Ed 1.14, `RP (...)` terminating on `Search failed` aborts
+      the rest of the same command line (so `; X` after `RP (...)` does
+      not run; `X` must be on its own command line).
+- [x] SH display: Buffer usage accounting implemented (2026-11-28) using
+      the binary's integer-percentage formula (`(used * 100) / size`,
+      capped at 100%), plus `X` save/backup updated to match the verified
+      pre-edit-backup semantics; unit tests added and MANUAL.md §9 updated
 - [-] CRLF files: `\r` is kept as an ordinary character (Amiga
       convention is LF); documented in MANUAL.md §9 — decide whether
       load should normalize CRLF
@@ -749,7 +793,12 @@ scriptable pattern analysis; full listing at emulator/ed.asm, 6417 lines).
       SIZE? RESOLVED (2026-10-15): no - 1.14's template is exactly
       FROM/A,SIZE [BIN]; Ed 2.00's is
       FROM/A,SIZE/N,WITH/K,WINDOW/K,TABS/N,WIDTH=COLS/N,HEIGHT=ROWS/N
-- [ ] Meaning of the "12;0;0" string in segment 2 — likely console
-      control; confirm during dynamic analysis
-- [ ] Confirm whether any WB 1.3-era Ed revision differences exist vs
-      the 1987 manual (manual covers 1.2-era Ed; binary is 1.14)
+- [x] Meaning of the "12;0;0" string in segment 2 — RESOLVED (2026-11-28):
+      Amiga console.device window-resize CSI event (`CSI 12;0;0 |`,
+      matched at `seg2+0x02dc..0x0362`); triggers `seg2+0x036c` to re-query
+      window height/width via `CSI 0 q`, clamp cursor, and redraw
+- [x] Confirm whether any WB 1.3-era Ed revision differences exist vs
+      the 1987 manual — RESOLVED (2026-11-28): WB 1.2 and WB 1.3 ship
+      byte-identical Ed 1.14 (§8); the two manual discrepancies (40K vs
+      10,000 size floor, 79 vs 077 right margin) are explained by the
+      binary's `0x2710` floor and dynamic `CSI 0 q` width query
