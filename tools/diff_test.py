@@ -163,14 +163,17 @@ def run_amiga_batch(cases):
         cfg = f.read()
     cfg = re.sub(r"(?m)^floppy0=.*$", lambda m: "floppy0=" + os.path.abspath(adf), cfg)
     cfg = cfg.rstrip("\r\n") + "\n" + "\n".join([
-        "gfx_api=directdraw",
+        "input.magic_mouse=yes",
         "filesystem2=rw,DH0:OUT:%s,-128" % host_dir,
     ]) + "\n"
     with open(cfg_path, "w") as f:
         f.write(cfg)
 
     t0 = time.time()
-    proc = subprocess.Popen([WINUAE, "-f", cfg_path])
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 4  # SW_SHOWNOACTIVATE: never steals focus
+    proc = subprocess.Popen([WINUAE, "-f", cfg_path], startupinfo=si)
     try:
         for idx, case in enumerate(cases):
             ready = os.path.join(host_dir, "ready%d" % idx)
